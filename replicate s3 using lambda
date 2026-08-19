@@ -1,0 +1,157 @@
+{
+    "Version": "2012-10-17",
+    "Statement": [
+        {
+            "Sid": "ReadFromSourceBucket",
+            "Effect": "Allow",
+            "Action": [
+                "s3:GetObject"
+            ],
+            "Resource": "arn:aws:s3:::mydemosources3/*"
+        },
+        {
+            "Sid": "WriteToDestinationBucket",
+            "Effect": "Allow",
+            "Action": [
+                "s3:PutObject"
+            ],
+            "Resource": "arn:aws:s3:::mydestinationss3/*"
+        }
+    ]
+}
+
+Step 2: Add permissions to the Lambda execution role
+
+Your Lambda needs permission to:
+
+Read objects from mydemosources3
+Write objects to mydestinationss3
+Write logs to CloudWatch
+
+Go to:
+
+Lambda → S3CopyLambda → Configuration → Permissions
+
+Click the execution role name and add this inline policy:
+
+{
+    "Version": "2012-10-17",
+    "Statement": [
+        {
+            "Sid": "ReadFromSourceBucket",
+            "Effect": "Allow",
+            "Action": [
+                "s3:GetObject"
+            ],
+            "Resource": "arn:aws:s3:::mydemosources3/*"
+        },
+        {
+            "Sid": "WriteToDestinationBucket",
+            "Effect": "Allow",
+            "Action": [
+                "s3:PutObject"
+            ],
+            "Resource": "arn:aws:s3:::mydestinationss3/*"
+        }
+    ]
+}
+
+Also make sure your execution role has:
+
+AWSLambdaBasicExecutionRole
+
+This allows Lambda to write logs to CloudWatch.
+
+Step 3: Add the Lambda code
+
+Go back to your Lambda function and open:
+
+Code → lambda_function.py
+
+Replace the existing code with:
+
+import boto3
+import urllib.parse
+
+
+s3 = boto3.client("s3")
+
+
+DESTINATION_BUCKET = "mydestinationss3"
+
+
+
+
+def lambda_handler(event, context):
+
+
+    for record in event["Records"]:
+
+
+        # Get source bucket name
+        source_bucket = record["s3"]["bucket"]["name"]
+
+
+        # Get uploaded file name
+        source_key = urllib.parse.unquote_plus(
+            record["s3"]["object"]["key"],
+            encoding="utf-8"
+        )
+
+
+        print(f"Source bucket: {source_bucket}")
+        print(f"Uploaded file: {source_key}")
+
+
+        try:
+            # Define the source object
+            copy_source = {
+                "Bucket": source_bucket,
+                "Key": source_key
+            }
+
+
+            # Copy object to destination bucket
+            s3.copy_object(
+                CopySource=copy_source,
+                Bucket=DESTINATION_BUCKET,
+                Key=source_key
+            )
+
+
+            print(
+                f"SUCCESS: {source_key} copied to "
+                f"{DESTINATION_BUCKET}"
+            )
+
+
+        except Exception as e:
+            print(f"ERROR: {str(e)}")
+            raise e
+
+
+    return {
+        "statusCode": 200,
+        "body": "File copied successfully"
+    }
+
+Click Deploy.
+
+Step 4: Add the S3 trigger
+
+In your Lambda function, go to:
+
+Configuration → Triggers → Add trigger
+
+Select:
+
+Trigger configuration: S3
+Bucket: mydemosources3
+Event type: All object create events
+Leave prefix and suffix empty for now.
+
+
+
+
+
+
